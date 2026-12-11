@@ -167,7 +167,8 @@ const TeacherDashboard = () => {
                     a.id === id ? { ...a, aiScore: result.score, aiAnalysis: result.aiAnalysis } : a
                 )
             );
-            toast.success(`AI check complete: ${result.score}%`);
+            const humanPct = result.aiAnalysis?.humanScore ?? Math.round((100 - result.score) * 100) / 100;
+            toast.success(`Analysis complete: ${humanPct.toFixed(2)}% Human / ${Number(result.score).toFixed(2)}% AI`);
         } catch (err) {
             console.error('AI Check failed:', err);
             toast.error('Failed to update AI check score');
@@ -427,7 +428,7 @@ const TeacherDashboard = () => {
                                             <th style={{ padding: '0.7rem 0.65rem' }}>Assignment</th>
                                             <th style={{ padding: '0.7rem 0.65rem' }}>Submitted Date & Time</th>
                                             <th style={{ padding: '0.7rem 0.65rem' }}>Deadline Status</th>
-                                            <th style={{ padding: '0.7rem 0.65rem' }}>AI Score</th>
+                                            <th style={{ padding: '0.7rem 0.65rem' }}>Human / AI</th>
                                             <th style={{ padding: '0.7rem 0.65rem' }}>Grade</th>
                                             <th style={{ padding: '0.7rem 0.65rem', textAlign: 'right' }}>Action</th>
                                         </tr>
@@ -472,14 +473,20 @@ const TeacherDashboard = () => {
                                                         )}
                                                     </td>
                                                     <td style={{ padding: '0.75rem 0.65rem' }}>
-                                                        {assignment.aiScore !== null && assignment.aiScore !== undefined ? (
-                                                            <span
-                                                                className={`badge ${assignment.aiScore >= 70 ? 'badge-danger' : assignment.aiScore >= 30 ? 'badge-neutral' : 'badge-success'}`}
-                                                                style={{ fontSize: '0.75rem' }}
-                                                            >
-                                                                {assignment.aiScore}%
-                                                            </span>
-                                                        ) : (
+                                                        {assignment.aiScore !== null && assignment.aiScore !== undefined ? (() => {
+                                                            const aiPct = Number(assignment.aiScore);
+                                                            const humPct = assignment.aiAnalysis?.humanScore !== undefined
+                                                                ? Number(assignment.aiAnalysis.humanScore)
+                                                                : Math.round((100 - aiPct) * 100) / 100;
+                                                            return (
+                                                                <span
+                                                                    className={`badge ${aiPct >= 70 ? 'badge-danger' : aiPct >= 30 ? 'badge-neutral' : 'badge-success'}`}
+                                                                    style={{ fontSize: '0.74rem', whiteSpace: 'nowrap' }}
+                                                                >
+                                                                    {humPct.toFixed(2)}% Hum • {aiPct.toFixed(2)}% AI
+                                                                </span>
+                                                            );
+                                                        })() : (
                                                             <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Not checked</span>
                                                         )}
                                                     </td>
@@ -542,11 +549,17 @@ const TeacherDashboard = () => {
                                     ) : (
                                         <span className="badge badge-neutral">Ungraded</span>
                                     )}
-                                    {selectedAssignment.aiScore !== null && selectedAssignment.aiScore !== undefined && (
-                                        <span className={`badge ${selectedAssignment.aiScore > 20 ? 'badge-danger' : 'badge-success'}`}>
-                                            AI Score: {selectedAssignment.aiScore}%
-                                        </span>
-                                    )}
+                                    {selectedAssignment.aiScore !== null && selectedAssignment.aiScore !== undefined && (() => {
+                                        const aiPct = Number(selectedAssignment.aiScore);
+                                        const humPct = selectedAssignment.aiAnalysis?.humanScore !== undefined
+                                            ? Number(selectedAssignment.aiAnalysis.humanScore)
+                                            : Math.round((100 - aiPct) * 100) / 100;
+                                        return (
+                                            <span className={`badge ${aiPct >= 30 ? 'badge-danger' : 'badge-success'}`}>
+                                                Human: {humPct.toFixed(2)}% | AI: {aiPct.toFixed(2)}%
+                                            </span>
+                                        );
+                                    })()}
                                 </div>
                             </div>
 

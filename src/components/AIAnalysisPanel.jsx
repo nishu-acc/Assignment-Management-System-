@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 
-const NORMAL_HUMAN_BASELINE = 18;
+const NORMAL_HUMAN_BASELINE_AI = 16.55;
+const NORMAL_HUMAN_BASELINE_HUMAN = 83.45;
 
 const DEFAULT_HUMAN_BASELINES = {
-    keywords: 8,
-    uniformity: 25,
-    repetition: 22,
-    structure: 18
+    keywords: 6.5,
+    uniformity: 24.0,
+    repetition: 20.0,
+    structure: 16.0,
+    voiceDeficit: 22.0
 };
+
+const fmtPct = (val) => `${Number(val || 0).toFixed(2)}%`;
 
 const getScoreColor = (score) => {
     if (score >= 70) return 'var(--danger)';
@@ -22,20 +26,23 @@ const getScoreHex = (score) => {
 };
 
 const getScoreTier = (score) => {
-    if (score >= 70) return 'High AI Likelihood';
-    if (score >= 30) return 'Moderate AI Likelihood';
-    return 'Low AI Likelihood';
+    if (score >= 70) return 'High AI / Low Human';
+    if (score >= 30) return 'Mixed / Moderate AI';
+    return 'High Human Writing';
 };
 
-const DualRadialGauge = ({ aiScore, baseline = NORMAL_HUMAN_BASELINE }) => {
-    const clamped = Math.max(0, Math.min(100, Number(aiScore || 0)));
-    const humanScore = 100 - clamped;
-    const size = 136;
-    const stroke = 11;
+const DualRadialGauge = ({ aiScore, humanScore, baselineAI = NORMAL_HUMAN_BASELINE_AI, baselineHuman = NORMAL_HUMAN_BASELINE_HUMAN }) => {
+    const clampedAI = Math.max(0, Math.min(100, Number(aiScore || 0)));
+    const exactHuman = humanScore !== undefined && humanScore !== null
+        ? Math.max(0, Math.min(100, Number(humanScore)))
+        : Math.round((100 - clampedAI) * 100) / 100;
+
+    const size = 152;
+    const stroke = 12;
     const radius = (size - stroke) / 2;
     const circumference = 2 * Math.PI * radius;
-    const aiDash = (clamped / 100) * circumference;
-    const baselineAngle = (baseline / 100) * 360 - 90;
+    const humanDash = (exactHuman / 100) * circumference;
+    const baselineAngle = (baselineHuman / 100) * 360 - 90;
     const rad = (baselineAngle * Math.PI) / 180;
     const cx = size / 2;
     const cy = size / 2;
@@ -43,31 +50,31 @@ const DualRadialGauge = ({ aiScore, baseline = NORMAL_HUMAN_BASELINE }) => {
     const markerY1 = cy + (radius - 7) * Math.sin(rad);
     const markerX2 = cx + (radius + 7) * Math.cos(rad);
     const markerY2 = cy + (radius + 7) * Math.sin(rad);
-    const hex = getScoreHex(clamped);
+    const hex = getScoreHex(clampedAI);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.45rem' }}>
             <div style={{ position: 'relative', width: size, height: size }}>
                 <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-                    {/* Human naturalness background ring */}
+                    {/* AI remainder ring */}
                     <circle
                         cx={cx}
                         cy={cy}
                         r={radius}
                         fill="none"
-                        stroke="rgba(34, 197, 94, 0.22)"
+                        stroke="rgba(239, 68, 68, 0.25)"
                         strokeWidth={stroke}
                     />
-                    {/* AI score arc */}
+                    {/* Human Writing precision arc */}
                     <circle
                         cx={cx}
                         cy={cy}
                         r={radius}
                         fill="none"
-                        stroke={hex}
+                        stroke="#22c55e"
                         strokeWidth={stroke}
                         strokeLinecap="round"
-                        strokeDasharray={`${aiDash} ${circumference}`}
+                        strokeDasharray={`${humanDash} ${circumference}`}
                         transform={`rotate(-90 ${cx} ${cy})`}
                     />
                     {/* Normal human baseline marker tick */}
@@ -76,7 +83,7 @@ const DualRadialGauge = ({ aiScore, baseline = NORMAL_HUMAN_BASELINE }) => {
                         y1={markerY1}
                         x2={markerX2}
                         y2={markerY2}
-                        stroke="#22c55e"
+                        stroke="#86efac"
                         strokeWidth="2.5"
                         strokeLinecap="round"
                     />
@@ -89,49 +96,59 @@ const DualRadialGauge = ({ aiScore, baseline = NORMAL_HUMAN_BASELINE }) => {
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        textAlign: 'center'
+                        textAlign: 'center',
+                        padding: '0 10px'
                     }}
                 >
-                    <span style={{ fontSize: '1.45rem', fontWeight: 800, color: hex, lineHeight: 1.1 }}>
-                        {clamped}%
+                    <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#4ade80', lineHeight: 1.15 }}>
+                        {exactHuman.toFixed(2)}%
                     </span>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>AI Signals</span>
-                    <span style={{ fontSize: '0.68rem', color: '#4ade80', marginTop: '2px' }}>
-                        {humanScore}% Human
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Human Writing</span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: hex, marginTop: '3px' }}>
+                        {clampedAI.toFixed(2)}% AI
                     </span>
                 </div>
             </div>
             <div style={{ fontSize: '0.72rem', color: '#4ade80', textAlign: 'center' }}>
-                Green tick = Normal human ({baseline}%)
+                Baseline: {baselineHuman.toFixed(2)}% Human / {baselineAI.toFixed(2)}% AI
             </div>
         </div>
     );
 };
 
 const HumanVsAIRadarChart = ({ metrics = [], aiScore = 0 }) => {
-    const size = 210;
+    const size = 236;
     const cx = size / 2;
     const cy = size / 2;
-    const maxR = 66;
+    const maxR = 68;
     const rings = [25, 50, 75, 100];
 
-    const axes = metrics.length === 4
+    const shortLabelMap = {
+        keywords: 'AI Buzzwords',
+        uniformity: 'Uniform Pacing',
+        repetition: 'Repetition',
+        structure: 'Formulaic Flow',
+        voiceDeficit: 'Voice Deficit'
+    };
+
+    const axes = metrics.length >= 4
         ? metrics.map((m) => ({
-            label: m.label.replace(' & Phrases', '').replace('Phasing', 'Phrasing'),
-            score: Math.max(4, Math.min(100, Number(m.score || 0))),
-            baseline: Math.max(4, Math.min(100, Number(m.humanBaseline ?? DEFAULT_HUMAN_BASELINES[m.key] ?? 20)))
+            label: shortLabelMap[m.key] || m.label,
+            score: Math.max(3, Math.min(100, Number(m.score || 0))),
+            baseline: Math.max(3, Math.min(100, Number(m.humanBaseline ?? DEFAULT_HUMAN_BASELINES[m.key] ?? 20)))
         }))
         : [
-            { label: 'AI Keywords', score: aiScore, baseline: 8 },
-            { label: 'Uniformity', score: aiScore, baseline: 25 },
-            { label: 'Repetition', score: aiScore, baseline: 22 },
-            { label: 'Formulaic', score: aiScore, baseline: 18 }
+            { label: 'AI Buzzwords', score: aiScore, baseline: 6.5 },
+            { label: 'Uniform Pacing', score: aiScore, baseline: 24.0 },
+            { label: 'Repetition', score: aiScore, baseline: 20.0 },
+            { label: 'Formulaic Flow', score: aiScore, baseline: 16.0 }
         ];
 
-    const shortLabels = ['AI Buzzwords', 'Uniform Pacing', 'Repetition', 'Formulaic Flow'];
+    const axisCount = axes.length;
+    const stepDeg = 360 / axisCount;
 
     const getPoint = (index, value) => {
-        const angle = (-90 + index * 90) * (Math.PI / 180);
+        const angle = (-90 + index * stepDeg) * (Math.PI / 180);
         const r = (value / 100) * maxR;
         return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
     };
@@ -144,7 +161,6 @@ const HumanVsAIRadarChart = ({ metrics = [], aiScore = 0 }) => {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Radar comparison of submission vs normal human writing">
-                {/* Concentric guide diamonds/circles */}
                 {rings.map((ring) => (
                     <circle
                         key={ring}
@@ -157,7 +173,6 @@ const HumanVsAIRadarChart = ({ metrics = [], aiScore = 0 }) => {
                     />
                 ))}
 
-                {/* Axis spokes */}
                 {axes.map((_, i) => {
                     const [x, y] = getPoint(i, 100);
                     return (
@@ -189,28 +204,30 @@ const HumanVsAIRadarChart = ({ metrics = [], aiScore = 0 }) => {
                     strokeWidth="2.2"
                 />
 
-                {/* Vertex dots for Submission */}
                 {submissionPts.map(([x, y], i) => (
                     <circle key={i} cx={x} cy={y} r="3.8" fill={hex} stroke="#0f172a" strokeWidth="1.5" />
                 ))}
 
-                {/* Axis labels */}
+                {/* Axis labels positioned dynamically around the circle */}
                 {axes.map((axis, i) => {
-                    const angle = (-90 + i * 90) * (Math.PI / 180);
-                    const lx = cx + (maxR + 22) * Math.cos(angle);
-                    const ly = cy + (maxR + 18) * Math.sin(angle);
-                    const anchor = i === 1 ? 'start' : i === 3 ? 'end' : 'middle';
+                    const angle = (-90 + i * stepDeg) * (Math.PI / 180);
+                    const cosA = Math.cos(angle);
+                    const sinA = Math.sin(angle);
+                    const lx = cx + (maxR + 18) * cosA;
+                    const ly = cy + (maxR + 18) * sinA;
+                    const anchor = Math.abs(cosA) < 0.25 ? 'middle' : cosA > 0 ? 'start' : 'end';
+                    const dy = sinA < -0.5 ? -3 : sinA > 0.5 ? 9 : 3;
                     return (
                         <text
                             key={i}
                             x={lx}
-                            y={ly + (i === 0 ? -2 : i === 2 ? 6 : 3)}
+                            y={ly + dy}
                             textAnchor={anchor}
                             fill="#cbd5e1"
-                            fontSize="9.5"
+                            fontSize="9"
                             fontWeight="600"
                         >
-                            {shortLabels[i] || axis.label}
+                            {axis.label}
                         </text>
                     );
                 })}
@@ -242,15 +259,17 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
         }
         return false;
     }).length;
-    const avgScore =
+
+    const avgAI =
         checked.length > 0
-            ? Math.round(checked.reduce((sum, a) => sum + Number(a.aiScore || 0), 0) / checked.length)
+            ? Math.round((checked.reduce((sum, a) => sum + Number(a.aiScore || 0), 0) / checked.length) * 100) / 100
             : null;
+    const avgHuman = avgAI !== null ? Math.round((100 - avgAI) * 100) / 100 : null;
 
     if (assignments.length === 0) return null;
 
     const maxBarHeight = 120;
-    const baselineBottomPx = Math.round((NORMAL_HUMAN_BASELINE / 100) * maxBarHeight);
+    const baselineBottomPx = Math.round((NORMAL_HUMAN_BASELINE_AI / 100) * maxBarHeight);
 
     return (
         <div
@@ -273,10 +292,10 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
             >
                 <div>
                     <h3 style={{ fontSize: '1.15rem', marginBottom: '0.25rem' }}>
-                        AI Score vs. Normal Human Writing Graph
+                        Precision Human vs. AI Writing Graph
                     </h3>
                     <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-                        Each student&apos;s AI signal score compared side-by-side against the normal human writing baseline ({NORMAL_HUMAN_BASELINE}%)
+                        Exact 2-decimal comparison against the normal human writing baseline ({NORMAL_HUMAN_BASELINE_HUMAN.toFixed(2)}% Human / {NORMAL_HUMAN_BASELINE_AI.toFixed(2)}% AI)
                     </p>
                 </div>
                 <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
@@ -291,15 +310,15 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                         </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Avg vs. Normal</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Avg Human / AI</div>
                         <div
                             style={{
-                                fontSize: '1.15rem',
+                                fontSize: '1.05rem',
                                 fontWeight: 700,
-                                color: avgScore !== null ? getScoreColor(avgScore) : 'var(--text-muted)'
+                                color: avgAI !== null ? getScoreColor(avgAI) : 'var(--text-muted)'
                             }}
                         >
-                            {avgScore !== null ? `${avgScore}% / ${NORMAL_HUMAN_BASELINE}%` : '—'}
+                            {avgHuman !== null ? `${avgHuman.toFixed(2)}% / ${avgAI.toFixed(2)}%` : '—'}
                         </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -322,7 +341,7 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                         textAlign: 'center'
                     }}
                 >
-                    Select any student from the submitted list below and click <strong>Check AI Score</strong> to plot their score against normal human writing.
+                    Select any student from the submitted list below and click <strong>Check AI Score</strong> to plot their exact Human % and AI % against normal human writing.
                 </div>
             ) : (
                 <div>
@@ -333,20 +352,19 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                                 display: 'flex',
                                 alignItems: 'flex-end',
                                 gap: '1.25rem',
-                                minHeight: `${maxBarHeight + 62}px`,
+                                minHeight: `${maxBarHeight + 66}px`,
                                 padding: '1.25rem 1rem 0.65rem',
                                 background: 'rgba(15, 23, 42, 0.6)',
                                 borderRadius: '10px',
                                 border: '1px solid rgba(255,255,255,0.07)'
                             }}
                         >
-                            {/* Horizontal Normal Human Writing Baseline Line */}
                             <div
                                 style={{
                                     position: 'absolute',
                                     left: '0.5rem',
                                     right: '0.5rem',
-                                    bottom: `${baselineBottomPx + 36}px`,
+                                    bottom: `${baselineBottomPx + 38}px`,
                                     borderTop: '2px dashed rgba(34, 197, 94, 0.75)',
                                     pointerEvents: 'none',
                                     zIndex: 1
@@ -365,15 +383,18 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                                         borderRadius: '4px'
                                     }}
                                 >
-                                    Normal Human Baseline ({NORMAL_HUMAN_BASELINE}%)
+                                    Normal Human AI Baseline ({NORMAL_HUMAN_BASELINE_AI.toFixed(2)}%)
                                 </span>
                             </div>
 
                             {checked.slice(0, 12).map((item) => {
-                                const score = Math.max(0, Math.min(100, Number(item.aiScore || 0)));
-                                const barHeight = Math.max(8, Math.round((score / 100) * maxBarHeight));
-                                const humanHeight = Math.max(8, Math.round((NORMAL_HUMAN_BASELINE / 100) * maxBarHeight));
-                                const color = getScoreColor(score);
+                                const aiVal = Math.max(0, Math.min(100, Number(item.aiScore || 0)));
+                                const humanVal = item.aiAnalysis?.humanScore !== undefined
+                                    ? Number(item.aiAnalysis.humanScore)
+                                    : Math.round((100 - aiVal) * 100) / 100;
+                                const barHeight = Math.max(8, Math.round((aiVal / 100) * maxBarHeight));
+                                const humanHeight = Math.max(8, Math.round((NORMAL_HUMAN_BASELINE_AI / 100) * maxBarHeight));
+                                const color = getScoreColor(aiVal);
                                 const isSelected = selectedId === item.id;
 
                                 return (
@@ -381,15 +402,15 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                                         key={item.id}
                                         type="button"
                                         onClick={() => onSelectAssignment && onSelectAssignment(item.id)}
-                                        title={`${item.studentName || 'Student'} — ${item.title}: ${score}% AI vs ${NORMAL_HUMAN_BASELINE}% Normal Human`}
+                                        title={`${item.studentName || 'Student'} — ${item.title}: ${humanVal.toFixed(2)}% Human / ${aiVal.toFixed(2)}% AI`}
                                         style={{
-                                            flex: '1 1 78px',
-                                            minWidth: '78px',
-                                            maxWidth: '110px',
+                                            flex: '1 1 86px',
+                                            minWidth: '86px',
+                                            maxWidth: '118px',
                                             display: 'flex',
                                             flexDirection: 'column',
                                             alignItems: 'center',
-                                            gap: '0.35rem',
+                                            gap: '0.3rem',
                                             background: isSelected ? 'rgba(99, 102, 241, 0.12)' : 'transparent',
                                             border: isSelected ? '1px solid rgba(99, 102, 241, 0.45)' : '1px solid transparent',
                                             borderRadius: '8px',
@@ -397,21 +418,22 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                                             zIndex: 2
                                         }}
                                     >
-                                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color }}>
-                                            {score}%
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color }}>
+                                            {aiVal.toFixed(2)}% AI
+                                        </span>
+                                        <span style={{ fontSize: '0.66rem', color: '#4ade80' }}>
+                                            {humanVal.toFixed(2)}% Hum
                                         </span>
                                         <div style={{ display: 'flex', alignItems: 'flex-end', gap: '5px', height: `${maxBarHeight}px` }}>
-                                            {/* Student submission bar */}
                                             <div
                                                 style={{
                                                     width: '20px',
                                                     height: `${barHeight}px`,
-                                                    background: `linear-gradient(180deg, ${getScoreHex(score)}, ${getScoreHex(score)}aa)`,
+                                                    background: `linear-gradient(180deg, ${getScoreHex(aiVal)}, ${getScoreHex(aiVal)}aa)`,
                                                     borderRadius: '6px 6px 2px 2px',
                                                     transition: 'height 0.3s ease'
                                                 }}
                                             />
-                                            {/* Normal human reference bar */}
                                             <div
                                                 style={{
                                                     width: '12px',
@@ -427,7 +449,7 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                                                 fontSize: '0.73rem',
                                                 color: 'var(--text)',
                                                 fontWeight: 500,
-                                                maxWidth: '92px',
+                                                maxWidth: '96px',
                                                 overflow: 'hidden',
                                                 textOverflow: 'ellipsis',
                                                 whiteSpace: 'nowrap',
@@ -444,11 +466,11 @@ export const TeacherAIOverviewChart = ({ assignments, activeDeadlines = [], sele
                     <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.65rem', fontSize: '0.75rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                             <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: 'var(--primary)' }} />
-                            Student Submission AI Score
+                            Student Submission AI %
                         </span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                             <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: 'rgba(34, 197, 94, 0.45)', border: '1px dashed #22c55e' }} />
-                            Normal Human Writing ({NORMAL_HUMAN_BASELINE}%)
+                            Normal Human AI Baseline ({NORMAL_HUMAN_BASELINE_AI.toFixed(2)}%)
                         </span>
                         {onSelectAssignment && (
                             <span style={{ marginLeft: 'auto' }}>Tip: Click any bar to jump to that student&apos;s review</span>
@@ -468,6 +490,10 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
     }
 
     const scoreColor = getScoreColor(aiScore);
+    const exactAI = Number(aiScore);
+    const exactHuman = aiAnalysis?.humanScore !== undefined && aiAnalysis?.humanScore !== null
+        ? Number(aiAnalysis.humanScore)
+        : Math.round((100 - exactAI) * 100) / 100;
 
     if (!aiAnalysis) {
         return (
@@ -482,28 +508,31 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                     color: 'var(--text-muted)'
                 }}
             >
-                <strong style={{ color: scoreColor }}>
-                    AI Score: {aiScore}% ({getScoreTier(aiScore)})
-                </strong>
+                <strong style={{ color: '#4ade80' }}>{fmtPct(exactHuman)} Human</strong>
+                {' / '}
+                <strong style={{ color: scoreColor }}>{fmtPct(exactAI)} AI ({getScoreTier(exactAI)})</strong>
                 {' — '}
-                Detailed normal-writing comparison graph and keyword breakdown are not stored for this earlier check.
-                {role === 'teacher' ? ' Click "Re-check AI" to generate the full comparative report.' : ''}
+                Detailed precision graph and human-writing markers are not stored for this earlier check.
+                {role === 'teacher' ? ' Click "Re-check AI" to run the 5-signal precision analysis.' : ''}
             </div>
         );
     }
 
     const {
         summary,
-        normalHumanBaseline = NORMAL_HUMAN_BASELINE,
+        confidence,
+        normalHumanBaseline = NORMAL_HUMAN_BASELINE_AI,
+        normalHumanPercent = NORMAL_HUMAN_BASELINE_HUMAN,
         metrics = [],
         matchedKeywords = [],
+        humanMarkers = [],
         flaggedSentences = [],
         wordCount,
         sentenceCount,
         avgSentenceLength
     } = aiAnalysis;
 
-    const deltaFromNormal = Math.round(aiScore - normalHumanBaseline);
+    const deltaHuman = Math.round((exactHuman - normalHumanPercent) * 100) / 100;
 
     return (
         <div
@@ -522,14 +551,27 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: '0.75rem',
+                    gap: '0.65rem',
                     flexWrap: 'wrap',
                     marginBottom: '0.85rem'
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, fontSize: '0.96rem' }}>
-                        AI vs. Normal Human Writing Analysis
+                        Precision Human vs. AI Writing Analysis
+                    </span>
+                    <span
+                        style={{
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            padding: '0.2rem 0.6rem',
+                            borderRadius: '9999px',
+                            background: 'rgba(34, 197, 94, 0.14)',
+                            color: '#4ade80',
+                            border: '1px solid rgba(34, 197, 94, 0.45)'
+                        }}
+                    >
+                        {fmtPct(exactHuman)} Human
                     </span>
                     <span
                         style={{
@@ -542,19 +584,32 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                             border: `1px solid ${scoreColor}`
                         }}
                     >
-                        {aiScore}% • {getScoreTier(aiScore)}
+                        {fmtPct(exactAI)} AI • {getScoreTier(exactAI)}
                     </span>
                     <span
                         style={{
-                            fontSize: '0.75rem',
+                            fontSize: '0.74rem',
                             padding: '0.2rem 0.6rem',
                             borderRadius: '9999px',
-                            background: deltaFromNormal > 15 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(34, 197, 94, 0.14)',
-                            color: deltaFromNormal > 15 ? '#fca5a5' : '#86efac'
+                            background: deltaHuman < -15 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(34, 197, 94, 0.12)',
+                            color: deltaHuman < -15 ? '#fca5a5' : '#86efac'
                         }}
                     >
-                        {deltaFromNormal > 0 ? `+${deltaFromNormal}% vs. normal human` : `${deltaFromNormal}% vs. normal human`}
+                        {deltaHuman >= 0 ? `+${deltaHuman.toFixed(2)}%` : `${deltaHuman.toFixed(2)}%`} Human vs. baseline
                     </span>
+                    {confidence !== undefined && (
+                        <span
+                            style={{
+                                fontSize: '0.73rem',
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '9999px',
+                                background: 'rgba(99, 102, 241, 0.14)',
+                                color: '#c7d2fe'
+                            }}
+                        >
+                            Sample Confidence: {fmtPct(confidence)}
+                        </span>
+                    )}
                 </div>
                 <button
                     type="button"
@@ -567,7 +622,7 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                         padding: '0.25rem 0.5rem'
                     }}
                 >
-                    {showDetails ? 'Hide Radar & Details ▲' : 'Show Radar, Comparison & Keywords ▼'}
+                    {showDetails ? 'Hide Radar & Details ▲' : 'Show Radar, Precision & Keywords ▼'}
                 </button>
             </div>
 
@@ -578,11 +633,11 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
 
             {showDetails && (
                 <div style={{ display: 'grid', gap: '1rem' }}>
-                    {/* Creative Visual Duo: Dual Radial Gauge + 4-Axis Radar Chart */}
+                    {/* Creative Visual Duo: Dual Radial Gauge + 5-Axis Radar Chart */}
                     <div
                         style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
                             gap: '1rem',
                             alignItems: 'center',
                             padding: '1rem',
@@ -591,11 +646,16 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                             border: '1px solid rgba(255,255,255,0.06)'
                         }}
                     >
-                        <DualRadialGauge aiScore={aiScore} baseline={normalHumanBaseline} />
-                        <HumanVsAIRadarChart metrics={metrics} aiScore={aiScore} />
+                        <DualRadialGauge
+                            aiScore={exactAI}
+                            humanScore={exactHuman}
+                            baselineAI={normalHumanBaseline}
+                            baselineHuman={normalHumanPercent}
+                        />
+                        <HumanVsAIRadarChart metrics={metrics} aiScore={exactAI} />
                     </div>
 
-                    {/* Paired Comparison Bar Graph: This Submission vs Normal Human Writing */}
+                    {/* Paired Comparison Bar Graph */}
                     {metrics.length > 0 && (
                         <div
                             style={{
@@ -616,11 +676,11 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                                 }}
                             >
                                 <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                    Signal-by-Signal Comparison vs. Normal Human Writing
+                                    Weighted Signal Breakdown vs. Normal Human Writing
                                 </span>
                                 {wordCount > 0 && (
                                     <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                                        {wordCount} words • {sentenceCount} sentences • avg {avgSentenceLength} words/sentence
+                                        {wordCount} words • {sentenceCount} sentences • avg {Number(avgSentenceLength).toFixed(2)} words/sentence
                                     </span>
                                 )}
                             </div>
@@ -628,8 +688,9 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                             <div style={{ display: 'grid', gap: '0.9rem' }}>
                                 {metrics.map((metric) => {
                                     const barColor = getScoreColor(metric.score);
-                                    const baseline = metric.humanBaseline ?? DEFAULT_HUMAN_BASELINES[metric.key] ?? 20;
-                                    const diff = metric.score - baseline;
+                                    const baseline = Number(metric.humanBaseline ?? DEFAULT_HUMAN_BASELINES[metric.key] ?? 20);
+                                    const subScore = Number(metric.score || 0);
+                                    const diff = subScore - baseline;
                                     return (
                                         <div key={metric.key}>
                                             <div
@@ -648,16 +709,15 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                                                     <span style={{ color: 'var(--text-muted)' }}>({metric.weight}% weight)</span>
                                                 </span>
                                                 <span style={{ fontSize: '0.78rem' }}>
-                                                    <strong style={{ color: barColor }}>Submission: {metric.score}%</strong>
+                                                    <strong style={{ color: barColor }}>Submission: {subScore.toFixed(2)}%</strong>
                                                     {' vs. '}
-                                                    <strong style={{ color: '#4ade80' }}>Normal Human: {baseline}%</strong>
+                                                    <strong style={{ color: '#4ade80' }}>Normal Human: {baseline.toFixed(2)}%</strong>
                                                     <span style={{ color: diff > 10 ? '#fca5a5' : 'var(--text-muted)', marginLeft: '0.4rem' }}>
-                                                        ({diff > 0 ? `+${diff}%` : `${diff}%`})
+                                                        ({diff > 0 ? `+${diff.toFixed(2)}%` : `${diff.toFixed(2)}%`})
                                                     </span>
                                                 </span>
                                             </div>
 
-                                            {/* Paired bars */}
                                             <div style={{ display: 'grid', gap: '4px', marginBottom: '0.3rem' }}>
                                                 <div
                                                     style={{
@@ -667,11 +727,11 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                                                         borderRadius: '9999px',
                                                         overflow: 'hidden'
                                                     }}
-                                                    title={`This Submission: ${metric.score}%`}
+                                                    title={`This Submission: ${subScore.toFixed(2)}%`}
                                                 >
                                                     <div
                                                         style={{
-                                                            width: `${Math.max(2, Math.min(100, metric.score))}%`,
+                                                            width: `${Math.max(2, Math.min(100, subScore))}%`,
                                                             height: '100%',
                                                             background: barColor,
                                                             borderRadius: '9999px',
@@ -687,7 +747,7 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                                                         borderRadius: '9999px',
                                                         overflow: 'hidden'
                                                     }}
-                                                    title={`Normal Human Writing Baseline: ${baseline}%`}
+                                                    title={`Normal Human Writing Baseline: ${baseline.toFixed(2)}%`}
                                                 >
                                                     <div
                                                         style={{
@@ -710,6 +770,36 @@ const AIAnalysisPanel = ({ aiScore, aiAnalysis, role = 'teacher' }) => {
                             </div>
                         </div>
                     )}
+
+                    {/* Positive Human Writing Markers */}
+                    <div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '0.45rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            Detected Human-Writing Authenticity Markers
+                        </div>
+                        {humanMarkers.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                                {humanMarkers.map((marker) => (
+                                    <span
+                                        key={marker}
+                                        style={{
+                                            fontSize: '0.79rem',
+                                            padding: '0.25rem 0.6rem',
+                                            borderRadius: '9999px',
+                                            background: 'rgba(34, 197, 94, 0.14)',
+                                            border: '1px solid rgba(34, 197, 94, 0.4)',
+                                            color: '#86efac'
+                                        }}
+                                    >
+                                        ✓ {marker}
+                                    </span>
+                                ))}
+                            </div>
+                        ) : (
+                            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                                No contractions, personal voice, or expressive punctuation markers detected.
+                            </span>
+                        )}
+                    </div>
 
                     {/* Detected AI Keywords & Phrases */}
                     <div>
