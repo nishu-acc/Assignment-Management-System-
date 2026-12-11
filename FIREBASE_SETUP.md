@@ -113,6 +113,13 @@ service cloud.firestore {
       // Nobody can delete assignments
       allow delete: if false;
     }
+
+    // Deadlines collection
+    match /deadlines/{deadlineId} {
+      allow read: if request.auth != null;
+      allow write, delete: if request.auth != null &&
+                              getUserRole() == 'teacher';
+    }
   }
 }
 ```
